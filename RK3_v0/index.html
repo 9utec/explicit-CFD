@@ -1,0 +1,1579 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>explicitRhoFoamRK3 と icoFoam｜キャビティ流れ</title>
+  <style>
+    * { box-sizing: border-box }
+    :root { --ink:#132f43; --teal:#006b64; --line:#d8e3e7; --red:#bc3e33; --blue:#235aa1 }
+    body { margin:0; background:#f2f6f7; color:var(--ink); font:16px/1.75 "Yu Gothic UI",Meiryo,sans-serif; font-variant-numeric:tabular-nums }
+    header { background:#102f42; color:white; padding:40px 0 34px }
+    .wrap,main { width:min(1340px,94%); margin:auto }
+    h1,h2,h3,p,figure { margin:0 }
+    h1 { font-size:clamp(26px,3.4vw,45px); line-height:1.35; margin:6px 0 12px }
+    h2 { font-size:26px; line-height:1.4 }
+    h3 { font-size:18px }
+    .eyebrow { color:#83e1cf; font-weight:700; letter-spacing:.13em; font-size:13px }
+    header p { color:#d5e8f2 }
+    nav { background:white; border-bottom:1px solid var(--line); position:sticky; top:0; z-index:2 }
+    nav .wrap { display:flex; overflow:auto; gap:24px }
+    a { color:var(--teal); text-underline-offset:4px }
+    nav a { white-space:nowrap; padding:13px 0; text-decoration:none; font-weight:bold }
+    nav a:hover,nav a:focus { box-shadow:inset 0 -3px var(--teal) }
+    main { padding:24px 0 60px }
+    section,details { scroll-margin-top:75px; background:white; margin-bottom:22px; border:1px solid var(--line); border-radius:12px; padding:clamp(16px,2.3vw,34px) }
+    .title,.line { display:flex; align-items:center; justify-content:space-between; gap:12px; flex-wrap:wrap }
+    .title { padding-bottom:15px; border-bottom:1px solid var(--line); margin-bottom:18px }
+    .tag { background:#e4f4f0; color:var(--teal); border-radius:6px; padding:4px 12px; font-weight:bold }
+    .muted,figcaption { color:#4b6474; font-size:14px }
+    .red { color:var(--red) }
+    .blue { color:var(--blue) }
+    .pair { display:grid; grid-template-columns:1.65fr 1fr; gap:24px; align-items:start }
+    .pair>* { min-width:0 }
+    img,canvas { display:block; width:100%; height:auto }
+    figure img,figure canvas { margin:12px 0 8px }
+    button { background:#edf6f5; color:#075850; border:1px solid #c6dfd9; border-radius:6px; padding:5px 10px; cursor:pointer; font:inherit; font-size:14px }
+    button:hover { background:#d7eeec }
+    .controls { display:flex; gap:8px; align-items:center; flex-wrap:wrap }
+    .scroll { overflow:auto }
+    table { width:100%; white-space:nowrap; border-collapse:collapse; margin:15px 0 }
+    th,td { padding:10px 12px; border-bottom:1px solid var(--line); text-align:right }
+    th:first-child,td:first-child { text-align:left }
+    th { background:#eef5f6; font-size:14px }
+    .bars { display:grid; grid-template-columns:minmax(130px,auto) minmax(80px,1fr) 95px; align-items:center; gap:4px 15px; margin-top:18px; font-size:14px }
+    .bars i { height:10px; border-radius:3px; background:currentColor }
+    .bars span { text-align:right }
+    .note { padding:12px 16px; margin-top:14px; background:#f0f7f6; border-left:3px solid var(--teal) }
+    .legend { display:flex; flex-wrap:wrap; gap:4px 22px; margin:10px 0 }
+    .shots { display:grid; grid-template-columns:1fr 1fr; gap:20px }
+    summary { cursor:pointer; color:var(--teal); font-weight:bold }
+    details[open]>summary { margin-bottom:20px }
+    @media(max-width:850px) {
+      .pair,.shots { grid-template-columns:1fr }
+      .profile { width:min(100%,530px); margin:auto }
+      nav .wrap { gap:18px }
+      .bars { gap:4px 6px; font-size:12px; grid-template-columns:120px 1fr 75px }
+    }
+    @media print {
+      nav,button { display:none }
+      section { break-inside:avoid }
+      main { width:100% }
+    }
+  
+    .method {display:grid;grid-template-columns:1fr 1fr;gap:28px}
+    .method>* {min-width:0}
+    .eq,.step {border-radius:8px;padding:14px;background:#eff6fa;margin:10px 0;line-height:1.7}
+    .eq {font: 1.22rem/1.8 Cambria,serif;border-left:4px solid #197c80}
+    .step {text-align:center;margin:0}
+    .step b {display:block;color:#006867}
+    .step+.step:before {content:"↓";display:block;color:#007873;font-size:22px;margin:-14px auto 0}
+    .step:nth-child(even){background:#eef8f5}
+    .step:last-child {background:#153850;color:white}
+    @media(max-width:880px){.method{grid-template-columns:1fr}}
+      #step-time .bars {grid-template-columns: 12em 1fr 6em; align-items:center; break-inside:avoid}
+    #step-time i {height:14px}
+    @media(max-width:520px){#step-time .bars{grid-template-columns:1fr 6em} #step-time b{grid-column:1/-1}}
+    @media print{#step-time{break-before:page;print-color-adjust:exact;-webkit-print-color-adjust:exact} #step-time .bars{font-size:12px;margin-top:10px;gap:2px 12px}}
+  </style>
+</head>
+<body>
+<header>
+  <div class="wrap">
+    <div class="eyebrow">OPENFOAM　 /　 LID-DRIVEN CAVITY</div>
+    <h1>ふた駆動キャビティ流れ</h1>
+    <p>explicitRhoFoamRK3 と icoFoam の速度場・中心線速度・計算時間を比較</p>
+  </div>
+</header>
+<nav aria-label="ページ内目次">
+  <div class="wrap">
+    <a href="#method">方程式と時間積分</a>
+    <a href="#time">計算時間</a>
+    <a href="#re10">Re 10</a>
+    <a href="#re100">Re 100</a>
+    <a href="#re1000">Re 1,000</a>
+    <a href="#re10000">Re 10,000</a>
+    <a href="#re100000">Re 100,000</a>
+    <a href="#extra">実行時間の記録</a>
+  </div>
+</nav>
+<main>
+  <section id="method">
+    <h2>explicitRhoFoamRK3 の支配方程式と時間積分</h2>
+    <div class="method">
+      <div>
+        <h3>二次元の質量保存と運動量保存</h3>
+        <p>速度を U = (u, v)、密度を ρ とし、保存変数 Q = (ρ, ρU) を更新する。上壁は右向きに 1 m/s で移動し、他の3壁は静止する。全壁ですべりなし、密度の法線勾配はゼロとする。</p>
+        <div class="eq"><strong>連続の式</strong>
+<svg role="img" aria-label="\frac{\partial \rho}{\partial t}+\nabla\cdot(\rho\mathbf{U})=0" style="display:block;max-width:100%;height:auto;margin:8px auto" xmlns:xlink="http://www.w3.org/1999/xlink" width="131pt" height="24pt" viewBox="0 0 131 24" xmlns="http://www.w3.org/2000/svg" version="1.1">
+ 
+ <defs>
+  <style type="text/css">*{stroke-linejoin: round; stroke-linecap: butt}    #step-time .bars {grid-template-columns: 12em 1fr 6em; align-items:center; break-inside:avoid}
+    #step-time i {height:14px}
+    @media(max-width:520px){#step-time .bars{grid-template-columns:1fr 6em} #step-time b{grid-column:1/-1}}
+    @media print{#step-time{break-before:page;print-color-adjust:exact;-webkit-print-color-adjust:exact} #step-time .bars{font-size:12px;margin-top:10px;gap:2px 12px}}
+  </style>
+ </defs>
+ <g id="massfigure_1">
+  <g id="masspatch_1">
+   <path d="M 0 24 
+L 131 24 
+L 131 0 
+L 0 0 
+z
+" style="fill: #ffffff"/>
+  </g>
+  <g id="masstext_1">
+   <!-- $\frac{\partial \rho}{\partial t}+\nabla\cdot(\rho\mathbf{U})=0$ -->
+   <g style="fill: #153850" transform="translate(0 18) scale(0.18 -0.18)">
+    <defs>
+     <path id="massSTIXGeneral-Regular-415" d="M 1248 4000 
+L 1184 4128 
+Q 1427 4275 1811 4275 
+Q 3014 4275 3014 2611 
+Q 3014 2298 2963 1965 
+Q 2912 1632 2777 1261 
+Q 2643 890 2438 598 
+Q 2234 307 1894 118 
+Q 1555 -70 1126 -70 
+Q 685 -70 470 224 
+Q 256 518 256 966 
+Q 256 1664 739 2224 
+Q 1222 2784 1901 2784 
+Q 2342 2784 2515 2477 
+Q 2560 2726 2560 2925 
+Q 2560 3418 2365 3750 
+Q 2170 4083 1722 4083 
+Q 1510 4083 1248 4000 
+z
+M 2349 2042 
+Q 2349 2323 2230 2457 
+Q 2112 2592 1958 2592 
+Q 1491 2592 1132 2013 
+Q 774 1434 774 749 
+Q 774 122 1203 122 
+Q 1549 122 1827 499 
+Q 2106 877 2253 1414 
+Q 2349 1766 2349 2042 
+z
+" transform="scale(0.015625)"/>
+     <path id="massCmmi10-27" d="M 178 -1203 
+Q 178 -1166 184 -1153 
+L 819 1403 
+Q 909 1747 1129 2076 
+Q 1350 2406 1662 2617 
+Q 1975 2828 2322 2828 
+Q 2600 2828 2808 2683 
+Q 3016 2538 3120 2302 
+Q 3225 2066 3225 1784 
+Q 3225 1475 3098 1144 
+Q 2972 813 2748 538 
+Q 2525 263 2234 95 
+Q 1944 -72 1625 -72 
+Q 1438 -72 1272 39 
+Q 1106 150 1013 331 
+L 634 -1178 
+Q 616 -1269 541 -1325 
+Q 466 -1381 372 -1381 
+Q 294 -1381 236 -1332 
+Q 178 -1284 178 -1203 
+z
+M 1638 97 
+Q 1978 97 2229 445 
+Q 2481 794 2614 1264 
+Q 2747 1734 2747 2059 
+Q 2747 2303 2640 2483 
+Q 2534 2663 2309 2663 
+Q 2031 2663 1818 2452 
+Q 1606 2241 1478 1956 
+Q 1350 1672 1269 1363 
+L 1094 647 
+Q 1134 416 1276 256 
+Q 1419 97 1638 97 
+z
+" transform="scale(0.015625)"/>
+     <path id="massCmmi10-30" d="M 397 519 
+Q 397 613 416 697 
+L 878 2534 
+L 206 2534 
+Q 141 2534 141 2619 
+Q 166 2759 225 2759 
+L 934 2759 
+L 1191 3803 
+Q 1216 3888 1291 3947 
+Q 1366 4006 1459 4006 
+Q 1541 4006 1595 3957 
+Q 1650 3909 1650 3828 
+Q 1650 3809 1648 3798 
+Q 1647 3788 1644 3775 
+L 1388 2759 
+L 2047 2759 
+Q 2113 2759 2113 2675 
+Q 2109 2659 2100 2621 
+Q 2091 2584 2075 2559 
+Q 2059 2534 2028 2534 
+L 1331 2534 
+L 872 684 
+Q 825 503 825 372 
+Q 825 97 1013 97 
+Q 1294 97 1511 361 
+Q 1728 625 1844 941 
+Q 1869 978 1894 978 
+L 1972 978 
+Q 1997 978 2012 961 
+Q 2028 944 2028 922 
+Q 2028 909 2022 903 
+Q 1881 516 1612 222 
+Q 1344 -72 997 -72 
+Q 744 -72 570 93 
+Q 397 259 397 519 
+z
+" transform="scale(0.015625)"/>
+     <path id="massCmr10-4c" d="M 481 1472 
+Q 428 1472 393 1512 
+Q 359 1553 359 1600 
+Q 359 1647 393 1687 
+Q 428 1728 481 1728 
+L 2363 1728 
+L 2363 3616 
+Q 2363 3666 2400 3698 
+Q 2438 3731 2491 3731 
+Q 2538 3731 2578 3698 
+Q 2619 3666 2619 3616 
+L 2619 1728 
+L 4500 1728 
+Q 4547 1728 4581 1687 
+Q 4616 1647 4616 1600 
+Q 4616 1553 4581 1512 
+Q 4547 1472 4500 1472 
+L 2619 1472 
+L 2619 -416 
+Q 2619 -466 2578 -498 
+Q 2538 -531 2491 -531 
+Q 2438 -531 2400 -498 
+Q 2363 -466 2363 -416 
+L 2363 1472 
+L 481 1472 
+z
+" transform="scale(0.015625)"/>
+     <path id="massCmsy10-6e" d="M 2503 -141 
+L 300 4300 
+Q 300 4306 298 4311 
+Q 297 4316 294 4319 
+Q 294 4372 347 4372 
+L 4978 4372 
+Q 5031 4372 5031 4319 
+Q 5031 4313 5029 4309 
+Q 5028 4306 5025 4300 
+L 2822 -141 
+Q 2791 -213 2706 -213 
+L 2619 -213 
+Q 2534 -213 2503 -141 
+z
+M 2847 416 
+L 4569 3891 
+L 1125 3891 
+L 2847 416 
+z
+" transform="scale(0.015625)"/>
+     <path id="massCmsy10-4e" d="M 538 1600 
+Q 538 1691 584 1772 
+Q 631 1853 714 1903 
+Q 797 1953 891 1953 
+Q 981 1953 1064 1903 
+Q 1147 1853 1194 1772 
+Q 1241 1691 1241 1600 
+Q 1241 1456 1139 1351 
+Q 1038 1247 891 1247 
+Q 747 1247 642 1351 
+Q 538 1456 538 1600 
+z
+" transform="scale(0.015625)"/>
+     <path id="massCmr10-77" d="M 1984 -1588 
+Q 1628 -1306 1370 -942 
+Q 1113 -578 948 -165 
+Q 784 247 703 697 
+Q 622 1147 622 1600 
+Q 622 2059 703 2509 
+Q 784 2959 951 3375 
+Q 1119 3791 1378 4153 
+Q 1638 4516 1984 4788 
+Q 1984 4800 2016 4800 
+L 2075 4800 
+Q 2094 4800 2109 4783 
+Q 2125 4766 2125 4744 
+Q 2125 4716 2113 4703 
+Q 1800 4397 1592 4047 
+Q 1384 3697 1257 3301 
+Q 1131 2906 1075 2482 
+Q 1019 2059 1019 1600 
+Q 1019 -434 2106 -1491 
+Q 2125 -1509 2125 -1544 
+Q 2125 -1559 2108 -1579 
+Q 2091 -1600 2075 -1600 
+L 2016 -1600 
+Q 1984 -1600 1984 -1588 
+z
+" transform="scale(0.015625)"/>
+     <path id="massCmb10-3d" d="M 819 1453 
+L 819 4063 
+L 219 4063 
+L 219 4391 
+L 2356 4391 
+L 2356 4063 
+L 1753 4063 
+L 1753 1453 
+Q 1753 1197 1784 987 
+Q 1816 778 1902 612 
+Q 1988 447 2158 351 
+Q 2328 256 2597 256 
+Q 2966 256 3222 407 
+Q 3478 559 3604 832 
+Q 3731 1106 3731 1478 
+L 3731 4006 
+Q 3731 4028 3672 4039 
+Q 3613 4050 3578 4050 
+Q 3431 4063 3128 4063 
+L 3128 4391 
+L 4697 4391 
+L 4697 4063 
+Q 4397 4063 4250 4050 
+Q 4219 4050 4158 4039 
+Q 4097 4028 4097 4006 
+L 4097 1453 
+Q 4097 1122 3990 842 
+Q 3884 563 3687 356 
+Q 3491 150 3209 39 
+Q 2928 -72 2597 -72 
+Q 2247 -72 1928 22 
+Q 1609 116 1353 314 
+Q 1097 513 958 798 
+Q 819 1084 819 1453 
+z
+" transform="scale(0.015625)"/>
+     <path id="massCmr10-44" d="M 416 -1600 
+Q 359 -1600 359 -1544 
+Q 359 -1516 372 -1503 
+Q 1466 -434 1466 1600 
+Q 1466 3634 384 4691 
+Q 359 4706 359 4744 
+Q 359 4766 376 4783 
+Q 394 4800 416 4800 
+L 475 4800 
+Q 494 4800 506 4788 
+Q 966 4425 1272 3906 
+Q 1578 3388 1720 2800 
+Q 1863 2213 1863 1600 
+Q 1863 1147 1786 708 
+Q 1709 269 1542 -157 
+Q 1375 -584 1119 -945 
+Q 863 -1306 506 -1588 
+Q 494 -1600 475 -1600 
+L 416 -1600 
+z
+" transform="scale(0.015625)"/>
+     <path id="massCmr10-29" d="M 481 850 
+Q 428 850 393 890 
+Q 359 931 359 978 
+Q 359 1031 393 1068 
+Q 428 1106 481 1106 
+L 4500 1106 
+Q 4547 1106 4581 1068 
+Q 4616 1031 4616 978 
+Q 4616 931 4581 890 
+Q 4547 850 4500 850 
+L 481 850 
+z
+M 481 2094 
+Q 428 2094 393 2131 
+Q 359 2169 359 2222 
+Q 359 2269 393 2309 
+Q 428 2350 481 2350 
+L 4500 2350 
+Q 4547 2350 4581 2309 
+Q 4616 2269 4616 2222 
+Q 4616 2169 4581 2131 
+Q 4547 2094 4500 2094 
+L 481 2094 
+z
+" transform="scale(0.015625)"/>
+     <path id="massCmr10-28" d="M 1600 -141 
+Q 816 -141 533 504 
+Q 250 1150 250 2041 
+Q 250 2597 351 3087 
+Q 453 3578 754 3920 
+Q 1056 4263 1600 4263 
+Q 2022 4263 2290 4056 
+Q 2559 3850 2700 3523 
+Q 2841 3197 2892 2823 
+Q 2944 2450 2944 2041 
+Q 2944 1491 2842 1011 
+Q 2741 531 2444 195 
+Q 2147 -141 1600 -141 
+z
+M 1600 25 
+Q 1956 25 2131 390 
+Q 2306 756 2347 1200 
+Q 2388 1644 2388 2144 
+Q 2388 2625 2347 3031 
+Q 2306 3438 2132 3767 
+Q 1959 4097 1600 4097 
+Q 1238 4097 1063 3765 
+Q 888 3434 847 3029 
+Q 806 2625 806 2144 
+Q 806 1788 823 1472 
+Q 841 1156 916 820 
+Q 991 484 1158 254 
+Q 1325 25 1600 25 
+z
+" transform="scale(0.015625)"/>
+    </defs>
+    <use xlink:href="#massSTIXGeneral-Regular-415" transform="translate(6.25 50.242188) scale(0.7)"/>
+    <use xlink:href="#massCmmi10-27" transform="translate(39.219972 50.242188) scale(0.7)"/>
+    <use xlink:href="#massSTIXGeneral-Regular-415" transform="translate(11.25 -30.370312) scale(0.7)"/>
+    <use xlink:href="#massCmmi10-30" transform="translate(44.219972 -30.370312) scale(0.7)"/>
+    <use xlink:href="#massCmr10-4c" transform="translate(101.666319 0.7625)"/>
+    <use xlink:href="#massCmsy10-6e" transform="translate(199.351923 0.7625)"/>
+    <use xlink:href="#massCmsy10-4e" transform="translate(302.652761 0.7625)"/>
+    <use xlink:href="#massCmr10-77" transform="translate(350.338365 0.7625)"/>
+    <use xlink:href="#massCmmi10-27" transform="translate(389.156725 0.7625)"/>
+    <use xlink:href="#massCmb10-3d" transform="translate(440.865709 0.7625)"/>
+    <use xlink:href="#massCmr10-44" transform="translate(517.770006 0.7625)"/>
+    <use xlink:href="#massCmr10-29" transform="translate(576.588422 0.7625)"/>
+    <use xlink:href="#massCmr10-28" transform="translate(674.274026 0.7625)"/>
+    <path d="M 6.25 22.6375 
+L 6.25 28.8875 
+L 75.416261 28.8875 
+L 75.416261 22.6375 
+L 6.25 22.6375 
+z
+"/>
+   </g>
+  </g>
+ </g>
+</svg>
+        </div>
+        <div class="eq"><strong>Navier–Stokes 方程式</strong>
+<svg role="img" aria-label="\frac{\partial(\rho\mathbf{U})}{\partial t}+\nabla\cdot(\rho\mathbf{U}\otimes\mathbf{U})" style="display:block;max-width:100%;height:auto;margin:8px auto" xmlns:xlink="http://www.w3.org/1999/xlink" width="155pt" height="25pt" viewBox="0 0 155 25" xmlns="http://www.w3.org/2000/svg" version="1.1">
+ 
+ <defs>
+  <style type="text/css">*{stroke-linejoin: round; stroke-linecap: butt}    #step-time .bars {grid-template-columns: 12em 1fr 6em; align-items:center; break-inside:avoid}
+    #step-time i {height:14px}
+    @media(max-width:520px){#step-time .bars{grid-template-columns:1fr 6em} #step-time b{grid-column:1/-1}}
+    @media print{#step-time{break-before:page;print-color-adjust:exact;-webkit-print-color-adjust:exact} #step-time .bars{font-size:12px;margin-top:10px;gap:2px 12px}}
+  </style>
+ </defs>
+ <g id="momfigure_1">
+  <g id="mompatch_1">
+   <path d="M 0 25 
+L 155 25 
+L 155 0 
+L 0 0 
+z
+" style="fill: #ffffff"/>
+  </g>
+  <g id="momtext_1">
+   <!-- $\frac{\partial(\rho\mathbf{U})}{\partial t}+\nabla\cdot(\rho\mathbf{U}\otimes\mathbf{U})$ -->
+   <g style="fill: #153850" transform="translate(0 19) scale(0.18 -0.18)">
+    <defs>
+     <path id="momSTIXGeneral-Regular-415" d="M 1248 4000 
+L 1184 4128 
+Q 1427 4275 1811 4275 
+Q 3014 4275 3014 2611 
+Q 3014 2298 2963 1965 
+Q 2912 1632 2777 1261 
+Q 2643 890 2438 598 
+Q 2234 307 1894 118 
+Q 1555 -70 1126 -70 
+Q 685 -70 470 224 
+Q 256 518 256 966 
+Q 256 1664 739 2224 
+Q 1222 2784 1901 2784 
+Q 2342 2784 2515 2477 
+Q 2560 2726 2560 2925 
+Q 2560 3418 2365 3750 
+Q 2170 4083 1722 4083 
+Q 1510 4083 1248 4000 
+z
+M 2349 2042 
+Q 2349 2323 2230 2457 
+Q 2112 2592 1958 2592 
+Q 1491 2592 1132 2013 
+Q 774 1434 774 749 
+Q 774 122 1203 122 
+Q 1549 122 1827 499 
+Q 2106 877 2253 1414 
+Q 2349 1766 2349 2042 
+z
+" transform="scale(0.015625)"/>
+     <path id="momCmr10-77" d="M 1984 -1588 
+Q 1628 -1306 1370 -942 
+Q 1113 -578 948 -165 
+Q 784 247 703 697 
+Q 622 1147 622 1600 
+Q 622 2059 703 2509 
+Q 784 2959 951 3375 
+Q 1119 3791 1378 4153 
+Q 1638 4516 1984 4788 
+Q 1984 4800 2016 4800 
+L 2075 4800 
+Q 2094 4800 2109 4783 
+Q 2125 4766 2125 4744 
+Q 2125 4716 2113 4703 
+Q 1800 4397 1592 4047 
+Q 1384 3697 1257 3301 
+Q 1131 2906 1075 2482 
+Q 1019 2059 1019 1600 
+Q 1019 -434 2106 -1491 
+Q 2125 -1509 2125 -1544 
+Q 2125 -1559 2108 -1579 
+Q 2091 -1600 2075 -1600 
+L 2016 -1600 
+Q 1984 -1600 1984 -1588 
+z
+" transform="scale(0.015625)"/>
+     <path id="momCmmi10-27" d="M 178 -1203 
+Q 178 -1166 184 -1153 
+L 819 1403 
+Q 909 1747 1129 2076 
+Q 1350 2406 1662 2617 
+Q 1975 2828 2322 2828 
+Q 2600 2828 2808 2683 
+Q 3016 2538 3120 2302 
+Q 3225 2066 3225 1784 
+Q 3225 1475 3098 1144 
+Q 2972 813 2748 538 
+Q 2525 263 2234 95 
+Q 1944 -72 1625 -72 
+Q 1438 -72 1272 39 
+Q 1106 150 1013 331 
+L 634 -1178 
+Q 616 -1269 541 -1325 
+Q 466 -1381 372 -1381 
+Q 294 -1381 236 -1332 
+Q 178 -1284 178 -1203 
+z
+M 1638 97 
+Q 1978 97 2229 445 
+Q 2481 794 2614 1264 
+Q 2747 1734 2747 2059 
+Q 2747 2303 2640 2483 
+Q 2534 2663 2309 2663 
+Q 2031 2663 1818 2452 
+Q 1606 2241 1478 1956 
+Q 1350 1672 1269 1363 
+L 1094 647 
+Q 1134 416 1276 256 
+Q 1419 97 1638 97 
+z
+" transform="scale(0.015625)"/>
+     <path id="momCmb10-3d" d="M 819 1453 
+L 819 4063 
+L 219 4063 
+L 219 4391 
+L 2356 4391 
+L 2356 4063 
+L 1753 4063 
+L 1753 1453 
+Q 1753 1197 1784 987 
+Q 1816 778 1902 612 
+Q 1988 447 2158 351 
+Q 2328 256 2597 256 
+Q 2966 256 3222 407 
+Q 3478 559 3604 832 
+Q 3731 1106 3731 1478 
+L 3731 4006 
+Q 3731 4028 3672 4039 
+Q 3613 4050 3578 4050 
+Q 3431 4063 3128 4063 
+L 3128 4391 
+L 4697 4391 
+L 4697 4063 
+Q 4397 4063 4250 4050 
+Q 4219 4050 4158 4039 
+Q 4097 4028 4097 4006 
+L 4097 1453 
+Q 4097 1122 3990 842 
+Q 3884 563 3687 356 
+Q 3491 150 3209 39 
+Q 2928 -72 2597 -72 
+Q 2247 -72 1928 22 
+Q 1609 116 1353 314 
+Q 1097 513 958 798 
+Q 819 1084 819 1453 
+z
+" transform="scale(0.015625)"/>
+     <path id="momCmr10-44" d="M 416 -1600 
+Q 359 -1600 359 -1544 
+Q 359 -1516 372 -1503 
+Q 1466 -434 1466 1600 
+Q 1466 3634 384 4691 
+Q 359 4706 359 4744 
+Q 359 4766 376 4783 
+Q 394 4800 416 4800 
+L 475 4800 
+Q 494 4800 506 4788 
+Q 966 4425 1272 3906 
+Q 1578 3388 1720 2800 
+Q 1863 2213 1863 1600 
+Q 1863 1147 1786 708 
+Q 1709 269 1542 -157 
+Q 1375 -584 1119 -945 
+Q 863 -1306 506 -1588 
+Q 494 -1600 475 -1600 
+L 416 -1600 
+z
+" transform="scale(0.015625)"/>
+     <path id="momCmmi10-30" d="M 397 519 
+Q 397 613 416 697 
+L 878 2534 
+L 206 2534 
+Q 141 2534 141 2619 
+Q 166 2759 225 2759 
+L 934 2759 
+L 1191 3803 
+Q 1216 3888 1291 3947 
+Q 1366 4006 1459 4006 
+Q 1541 4006 1595 3957 
+Q 1650 3909 1650 3828 
+Q 1650 3809 1648 3798 
+Q 1647 3788 1644 3775 
+L 1388 2759 
+L 2047 2759 
+Q 2113 2759 2113 2675 
+Q 2109 2659 2100 2621 
+Q 2091 2584 2075 2559 
+Q 2059 2534 2028 2534 
+L 1331 2534 
+L 872 684 
+Q 825 503 825 372 
+Q 825 97 1013 97 
+Q 1294 97 1511 361 
+Q 1728 625 1844 941 
+Q 1869 978 1894 978 
+L 1972 978 
+Q 1997 978 2012 961 
+Q 2028 944 2028 922 
+Q 2028 909 2022 903 
+Q 1881 516 1612 222 
+Q 1344 -72 997 -72 
+Q 744 -72 570 93 
+Q 397 259 397 519 
+z
+" transform="scale(0.015625)"/>
+     <path id="momCmr10-4c" d="M 481 1472 
+Q 428 1472 393 1512 
+Q 359 1553 359 1600 
+Q 359 1647 393 1687 
+Q 428 1728 481 1728 
+L 2363 1728 
+L 2363 3616 
+Q 2363 3666 2400 3698 
+Q 2438 3731 2491 3731 
+Q 2538 3731 2578 3698 
+Q 2619 3666 2619 3616 
+L 2619 1728 
+L 4500 1728 
+Q 4547 1728 4581 1687 
+Q 4616 1647 4616 1600 
+Q 4616 1553 4581 1512 
+Q 4547 1472 4500 1472 
+L 2619 1472 
+L 2619 -416 
+Q 2619 -466 2578 -498 
+Q 2538 -531 2491 -531 
+Q 2438 -531 2400 -498 
+Q 2363 -466 2363 -416 
+L 2363 1472 
+L 481 1472 
+z
+" transform="scale(0.015625)"/>
+     <path id="momCmsy10-6e" d="M 2503 -141 
+L 300 4300 
+Q 300 4306 298 4311 
+Q 297 4316 294 4319 
+Q 294 4372 347 4372 
+L 4978 4372 
+Q 5031 4372 5031 4319 
+Q 5031 4313 5029 4309 
+Q 5028 4306 5025 4300 
+L 2822 -141 
+Q 2791 -213 2706 -213 
+L 2619 -213 
+Q 2534 -213 2503 -141 
+z
+M 2847 416 
+L 4569 3891 
+L 1125 3891 
+L 2847 416 
+z
+" transform="scale(0.015625)"/>
+     <path id="momCmsy10-4e" d="M 538 1600 
+Q 538 1691 584 1772 
+Q 631 1853 714 1903 
+Q 797 1953 891 1953 
+Q 981 1953 1064 1903 
+Q 1147 1853 1194 1772 
+Q 1241 1691 1241 1600 
+Q 1241 1456 1139 1351 
+Q 1038 1247 891 1247 
+Q 747 1247 642 1351 
+Q 538 1456 538 1600 
+z
+" transform="scale(0.015625)"/>
+     <path id="momCmsy10-1e" d="M 2491 -531 
+Q 2053 -531 1668 -365 
+Q 1284 -200 986 95 
+Q 688 391 523 780 
+Q 359 1169 359 1600 
+Q 359 2038 521 2422 
+Q 684 2806 984 3106 
+Q 1284 3406 1668 3568 
+Q 2053 3731 2491 3731 
+Q 2925 3731 3312 3565 
+Q 3700 3400 3994 3104 
+Q 4288 2809 4452 2421 
+Q 4616 2034 4616 1600 
+Q 4616 1172 4450 780 
+Q 4284 388 3992 95 
+Q 3700 -197 3312 -364 
+Q 2925 -531 2491 -531 
+z
+M 1178 159 
+Q 1738 -347 2491 -347 
+Q 2844 -347 3187 -214 
+Q 3531 -81 3794 159 
+L 2491 1466 
+L 1178 159 
+z
+M 1050 288 
+L 2356 1600 
+L 1050 2913 
+Q 803 2644 673 2305 
+Q 544 1966 544 1600 
+Q 544 1353 601 1122 
+Q 659 891 775 675 
+Q 891 459 1050 288 
+z
+M 3922 288 
+Q 4081 459 4197 675 
+Q 4313 891 4370 1122 
+Q 4428 1353 4428 1600 
+Q 4428 1847 4370 2078 
+Q 4313 2309 4197 2525 
+Q 4081 2741 3922 2913 
+L 2619 1600 
+L 3922 288 
+z
+M 2491 1734 
+L 3794 3041 
+Q 3522 3288 3189 3417 
+Q 2856 3547 2491 3547 
+Q 2122 3547 1789 3419 
+Q 1456 3291 1178 3041 
+L 2491 1734 
+z
+" transform="scale(0.015625)"/>
+    </defs>
+    <use xlink:href="#momSTIXGeneral-Regular-415" transform="translate(6.25 52.5) scale(0.7)"/>
+    <use xlink:href="#momCmr10-77" transform="translate(39.219972 52.5) scale(0.7)"/>
+    <use xlink:href="#momCmmi10-27" transform="translate(66.392824 52.5) scale(0.7)"/>
+    <use xlink:href="#momCmb10-3d" transform="translate(102.589113 52.5) scale(0.7)"/>
+    <use xlink:href="#momCmr10-44" transform="translate(156.422121 52.5) scale(0.7)"/>
+    <use xlink:href="#momSTIXGeneral-Regular-415" transform="translate(66.25 -30.507812) scale(0.7)"/>
+    <use xlink:href="#momCmmi10-30" transform="translate(99.219972 -30.507812) scale(0.7)"/>
+    <use xlink:href="#momCmr10-4c" transform="translate(209.845029 0.625)"/>
+    <use xlink:href="#momCmsy10-6e" transform="translate(307.530634 0.625)"/>
+    <use xlink:href="#momCmsy10-4e" transform="translate(410.831472 0.625)"/>
+    <use xlink:href="#momCmr10-77" transform="translate(458.517076 0.625)"/>
+    <use xlink:href="#momCmmi10-27" transform="translate(497.335435 0.625)"/>
+    <use xlink:href="#momCmb10-3d" transform="translate(549.04442 0.625)"/>
+    <use xlink:href="#momCmsy10-1e" transform="translate(645.948774 0.625)"/>
+    <use xlink:href="#momCmb10-3d" transform="translate(743.634378 0.625)"/>
+    <use xlink:href="#momCmr10-44" transform="translate(820.538675 0.625)"/>
+    <path d="M 6.25 22.5 
+L 6.25 28.75 
+L 183.594972 28.75 
+L 183.594972 22.5 
+L 6.25 22.5 
+z
+"/>
+   </g>
+  </g>
+ </g>
+</svg>
+<svg role="img" aria-label="=-\nabla p+\mu\nabla^2\mathbf{U}+\frac{\mu}{3}\nabla(\nabla\cdot\mathbf{U})" style="display:block;max-width:100%;height:auto;margin:8px auto" xmlns:xlink="http://www.w3.org/1999/xlink" width="230pt" height="22pt" viewBox="0 0 230 22" xmlns="http://www.w3.org/2000/svg" version="1.1">
+ 
+ <defs>
+  <style type="text/css">*{stroke-linejoin: round; stroke-linecap: butt}    #step-time .bars {grid-template-columns: 12em 1fr 6em; align-items:center; break-inside:avoid}
+    #step-time i {height:14px}
+    @media(max-width:520px){#step-time .bars{grid-template-columns:1fr 6em} #step-time b{grid-column:1/-1}}
+    @media print{#step-time{break-before:page;print-color-adjust:exact;-webkit-print-color-adjust:exact} #step-time .bars{font-size:12px;margin-top:10px;gap:2px 12px}}
+  </style>
+ </defs>
+ <g id="rhsfigure_1">
+  <g id="rhspatch_1">
+   <path d="M 0 22 
+L 230 22 
+L 230 0 
+L 0 0 
+z
+" style="fill: #ffffff"/>
+  </g>
+  <g id="rhstext_1">
+   <!-- $=-\nabla p+\mu\nabla^2\mathbf{U}+\frac{\mu}{3}\nabla(\nabla\cdot\mathbf{U})$ -->
+   <g style="fill: #153850" transform="translate(0 16) scale(0.18 -0.18)">
+    <defs>
+     <path id="rhsCmr10-29" d="M 481 850 
+Q 428 850 393 890 
+Q 359 931 359 978 
+Q 359 1031 393 1068 
+Q 428 1106 481 1106 
+L 4500 1106 
+Q 4547 1106 4581 1068 
+Q 4616 1031 4616 978 
+Q 4616 931 4581 890 
+Q 4547 850 4500 850 
+L 481 850 
+z
+M 481 2094 
+Q 428 2094 393 2131 
+Q 359 2169 359 2222 
+Q 359 2269 393 2309 
+Q 428 2350 481 2350 
+L 4500 2350 
+Q 4547 2350 4581 2309 
+Q 4616 2269 4616 2222 
+Q 4616 2169 4581 2131 
+Q 4547 2094 4500 2094 
+L 481 2094 
+z
+" transform="scale(0.015625)"/>
+     <path id="rhsCmsy10-11" d="M 653 1472 
+Q 600 1472 565 1512 
+Q 531 1553 531 1600 
+Q 531 1647 565 1687 
+Q 600 1728 653 1728 
+L 4325 1728 
+Q 4375 1728 4408 1687 
+Q 4441 1647 4441 1600 
+Q 4441 1553 4408 1512 
+Q 4375 1472 4325 1472 
+L 653 1472 
+z
+" transform="scale(0.015625)"/>
+     <path id="rhsCmsy10-6e" d="M 2503 -141 
+L 300 4300 
+Q 300 4306 298 4311 
+Q 297 4316 294 4319 
+Q 294 4372 347 4372 
+L 4978 4372 
+Q 5031 4372 5031 4319 
+Q 5031 4313 5029 4309 
+Q 5028 4306 5025 4300 
+L 2822 -141 
+Q 2791 -213 2706 -213 
+L 2619 -213 
+Q 2534 -213 2503 -141 
+z
+M 2847 416 
+L 4569 3891 
+L 1125 3891 
+L 2847 416 
+z
+" transform="scale(0.015625)"/>
+     <path id="rhsCmmi10-80" d="M -159 -1241 
+Q -219 -1241 -219 -1159 
+Q -197 -1019 -134 -1019 
+Q 66 -1019 145 -983 
+Q 225 -947 269 -800 
+L 991 2081 
+Q 1038 2200 1038 2388 
+Q 1038 2663 850 2663 
+Q 650 2663 553 2423 
+Q 456 2184 366 1819 
+Q 366 1778 313 1778 
+L 238 1778 
+Q 222 1778 203 1801 
+Q 184 1825 184 1844 
+Q 253 2122 317 2315 
+Q 381 2509 517 2668 
+Q 653 2828 856 2828 
+Q 1075 2828 1240 2704 
+Q 1406 2581 1453 2369 
+Q 1628 2572 1840 2700 
+Q 2053 2828 2278 2828 
+Q 2547 2828 2745 2684 
+Q 2944 2541 3044 2308 
+Q 3144 2075 3144 1806 
+Q 3144 1394 2933 953 
+Q 2722 513 2361 220 
+Q 2000 -72 1588 -72 
+Q 1400 -72 1248 34 
+Q 1097 141 1013 313 
+L 722 -825 
+Q 706 -919 703 -934 
+Q 703 -1019 1125 -1019 
+Q 1191 -1019 1191 -1100 
+Q 1169 -1184 1155 -1212 
+Q 1141 -1241 1081 -1241 
+L -159 -1241 
+z
+M 1594 97 
+Q 1816 97 2006 280 
+Q 2197 463 2316 691 
+Q 2403 863 2479 1111 
+Q 2556 1359 2612 1640 
+Q 2669 1922 2669 2088 
+Q 2669 2234 2630 2362 
+Q 2591 2491 2502 2577 
+Q 2413 2663 2266 2663 
+Q 2031 2663 1823 2495 
+Q 1616 2328 1447 2081 
+L 1447 2059 
+L 1094 647 
+Q 1138 419 1263 258 
+Q 1388 97 1594 97 
+z
+" transform="scale(0.015625)"/>
+     <path id="rhsCmr10-4c" d="M 481 1472 
+Q 428 1472 393 1512 
+Q 359 1553 359 1600 
+Q 359 1647 393 1687 
+Q 428 1728 481 1728 
+L 2363 1728 
+L 2363 3616 
+Q 2363 3666 2400 3698 
+Q 2438 3731 2491 3731 
+Q 2538 3731 2578 3698 
+Q 2619 3666 2619 3616 
+L 2619 1728 
+L 4500 1728 
+Q 4547 1728 4581 1687 
+Q 4616 1647 4616 1600 
+Q 4616 1553 4581 1512 
+Q 4547 1472 4500 1472 
+L 2619 1472 
+L 2619 -416 
+Q 2619 -466 2578 -498 
+Q 2538 -531 2491 -531 
+Q 2438 -531 2400 -498 
+Q 2363 -466 2363 -416 
+L 2363 1472 
+L 481 1472 
+z
+" transform="scale(0.015625)"/>
+     <path id="rhsCmmi10-20" d="M 178 -1203 
+Q 178 -1166 184 -1153 
+L 1125 2625 
+Q 1153 2716 1226 2772 
+Q 1300 2828 1394 2828 
+Q 1475 2828 1531 2779 
+Q 1588 2731 1588 2650 
+Q 1588 2631 1586 2620 
+Q 1584 2609 1581 2597 
+L 1203 1100 
+Q 1141 834 1141 641 
+Q 1141 403 1253 250 
+Q 1366 97 1594 97 
+Q 2059 97 2413 678 
+Q 2416 684 2417 687 
+Q 2419 691 2419 697 
+L 2881 2553 
+Q 2903 2638 2981 2698 
+Q 3059 2759 3150 2759 
+Q 3225 2759 3283 2709 
+Q 3341 2659 3341 2578 
+Q 3341 2541 3334 2528 
+L 2875 684 
+Q 2828 503 2828 372 
+Q 2828 97 3016 97 
+Q 3216 97 3317 344 
+Q 3419 591 3494 941 
+Q 3506 978 3547 978 
+L 3622 978 
+Q 3647 978 3664 958 
+Q 3681 938 3681 916 
+Q 3569 469 3436 198 
+Q 3303 -72 3003 -72 
+Q 2791 -72 2627 50 
+Q 2463 172 2413 378 
+Q 2253 178 2039 53 
+Q 1825 -72 1588 -72 
+Q 1188 -72 959 116 
+L 634 -1178 
+Q 616 -1269 541 -1325 
+Q 466 -1381 372 -1381 
+Q 294 -1381 236 -1332 
+Q 178 -1284 178 -1203 
+z
+" transform="scale(0.015625)"/>
+     <path id="rhsCmr10-31" d="M 319 0 
+L 319 172 
+Q 319 188 331 206 
+L 1325 1306 
+Q 1550 1550 1690 1715 
+Q 1831 1881 1968 2097 
+Q 2106 2313 2186 2536 
+Q 2266 2759 2266 3009 
+Q 2266 3272 2169 3511 
+Q 2072 3750 1880 3894 
+Q 1688 4038 1416 4038 
+Q 1138 4038 916 3870 
+Q 694 3703 603 3438 
+Q 628 3444 672 3444 
+Q 816 3444 917 3347 
+Q 1019 3250 1019 3097 
+Q 1019 2950 917 2848 
+Q 816 2747 672 2747 
+Q 522 2747 420 2851 
+Q 319 2956 319 3097 
+Q 319 3338 409 3548 
+Q 500 3759 670 3923 
+Q 841 4088 1055 4175 
+Q 1269 4263 1509 4263 
+Q 1875 4263 2190 4108 
+Q 2506 3953 2690 3670 
+Q 2875 3388 2875 3009 
+Q 2875 2731 2753 2481 
+Q 2631 2231 2440 2026 
+Q 2250 1822 1953 1562 
+Q 1656 1303 1563 1216 
+L 838 519 
+L 1453 519 
+Q 1906 519 2211 526 
+Q 2516 534 2534 550 
+Q 2609 631 2688 1141 
+L 2875 1141 
+L 2694 0 
+L 319 0 
+z
+" transform="scale(0.015625)"/>
+     <path id="rhsCmb10-3d" d="M 819 1453 
+L 819 4063 
+L 219 4063 
+L 219 4391 
+L 2356 4391 
+L 2356 4063 
+L 1753 4063 
+L 1753 1453 
+Q 1753 1197 1784 987 
+Q 1816 778 1902 612 
+Q 1988 447 2158 351 
+Q 2328 256 2597 256 
+Q 2966 256 3222 407 
+Q 3478 559 3604 832 
+Q 3731 1106 3731 1478 
+L 3731 4006 
+Q 3731 4028 3672 4039 
+Q 3613 4050 3578 4050 
+Q 3431 4063 3128 4063 
+L 3128 4391 
+L 4697 4391 
+L 4697 4063 
+Q 4397 4063 4250 4050 
+Q 4219 4050 4158 4039 
+Q 4097 4028 4097 4006 
+L 4097 1453 
+Q 4097 1122 3990 842 
+Q 3884 563 3687 356 
+Q 3491 150 3209 39 
+Q 2928 -72 2597 -72 
+Q 2247 -72 1928 22 
+Q 1609 116 1353 314 
+Q 1097 513 958 798 
+Q 819 1084 819 1453 
+z
+" transform="scale(0.015625)"/>
+     <path id="rhsCmr10-6e" d="M 609 494 
+Q 759 275 1012 169 
+Q 1266 63 1556 63 
+Q 1928 63 2084 380 
+Q 2241 697 2241 1100 
+Q 2241 1281 2208 1462 
+Q 2175 1644 2097 1800 
+Q 2019 1956 1883 2050 
+Q 1747 2144 1550 2144 
+L 1125 2144 
+Q 1069 2144 1069 2203 
+L 1069 2259 
+Q 1069 2309 1125 2309 
+L 1478 2338 
+Q 1703 2338 1851 2506 
+Q 2000 2675 2069 2917 
+Q 2138 3159 2138 3378 
+Q 2138 3684 1994 3881 
+Q 1850 4078 1556 4078 
+Q 1313 4078 1091 3986 
+Q 869 3894 738 3706 
+Q 750 3709 759 3711 
+Q 769 3713 781 3713 
+Q 925 3713 1022 3613 
+Q 1119 3513 1119 3372 
+Q 1119 3234 1022 3134 
+Q 925 3034 781 3034 
+Q 641 3034 541 3134 
+Q 441 3234 441 3372 
+Q 441 3647 606 3850 
+Q 772 4053 1033 4158 
+Q 1294 4263 1556 4263 
+Q 1750 4263 1965 4205 
+Q 2181 4147 2356 4039 
+Q 2531 3931 2642 3762 
+Q 2753 3594 2753 3378 
+Q 2753 3109 2633 2881 
+Q 2513 2653 2303 2487 
+Q 2094 2322 1844 2241 
+Q 2122 2188 2372 2031 
+Q 2622 1875 2773 1631 
+Q 2925 1388 2925 1106 
+Q 2925 753 2731 467 
+Q 2538 181 2222 20 
+Q 1906 -141 1556 -141 
+Q 1256 -141 954 -26 
+Q 653 88 461 316 
+Q 269 544 269 863 
+Q 269 1022 375 1128 
+Q 481 1234 641 1234 
+Q 744 1234 830 1186 
+Q 916 1138 964 1050 
+Q 1013 963 1013 863 
+Q 1013 706 903 600 
+Q 794 494 641 494 
+L 609 494 
+z
+" transform="scale(0.015625)"/>
+     <path id="rhsCmr10-77" d="M 1984 -1588 
+Q 1628 -1306 1370 -942 
+Q 1113 -578 948 -165 
+Q 784 247 703 697 
+Q 622 1147 622 1600 
+Q 622 2059 703 2509 
+Q 784 2959 951 3375 
+Q 1119 3791 1378 4153 
+Q 1638 4516 1984 4788 
+Q 1984 4800 2016 4800 
+L 2075 4800 
+Q 2094 4800 2109 4783 
+Q 2125 4766 2125 4744 
+Q 2125 4716 2113 4703 
+Q 1800 4397 1592 4047 
+Q 1384 3697 1257 3301 
+Q 1131 2906 1075 2482 
+Q 1019 2059 1019 1600 
+Q 1019 -434 2106 -1491 
+Q 2125 -1509 2125 -1544 
+Q 2125 -1559 2108 -1579 
+Q 2091 -1600 2075 -1600 
+L 2016 -1600 
+Q 1984 -1600 1984 -1588 
+z
+" transform="scale(0.015625)"/>
+     <path id="rhsCmsy10-4e" d="M 538 1600 
+Q 538 1691 584 1772 
+Q 631 1853 714 1903 
+Q 797 1953 891 1953 
+Q 981 1953 1064 1903 
+Q 1147 1853 1194 1772 
+Q 1241 1691 1241 1600 
+Q 1241 1456 1139 1351 
+Q 1038 1247 891 1247 
+Q 747 1247 642 1351 
+Q 538 1456 538 1600 
+z
+" transform="scale(0.015625)"/>
+     <path id="rhsCmr10-44" d="M 416 -1600 
+Q 359 -1600 359 -1544 
+Q 359 -1516 372 -1503 
+Q 1466 -434 1466 1600 
+Q 1466 3634 384 4691 
+Q 359 4706 359 4744 
+Q 359 4766 376 4783 
+Q 394 4800 416 4800 
+L 475 4800 
+Q 494 4800 506 4788 
+Q 966 4425 1272 3906 
+Q 1578 3388 1720 2800 
+Q 1863 2213 1863 1600 
+Q 1863 1147 1786 708 
+Q 1709 269 1542 -157 
+Q 1375 -584 1119 -945 
+Q 863 -1306 506 -1588 
+Q 494 -1600 475 -1600 
+L 416 -1600 
+z
+" transform="scale(0.015625)"/>
+    </defs>
+    <use xlink:href="#rhsCmr10-29" transform="translate(20.000057 0.084203)"/>
+    <use xlink:href="#rhsCmsy10-11" transform="translate(117.685661 0.084203)"/>
+    <use xlink:href="#rhsCmsy10-6e" transform="translate(195.371208 0.084203)"/>
+    <use xlink:href="#rhsCmmi10-80" transform="translate(278.671989 0.084203)"/>
+    <use xlink:href="#rhsCmr10-4c" transform="translate(348.965015 0.084203)"/>
+    <use xlink:href="#rhsCmmi10-20" transform="translate(446.65062 0.084203)"/>
+    <use xlink:href="#rhsCmsy10-6e" transform="translate(506.855698 0.084203)"/>
+    <use xlink:href="#rhsCmr10-31" transform="translate(594.16077 41.373437) scale(0.7)"/>
+    <use xlink:href="#rhsCmb10-3d" transform="translate(634.881185 0.084203)"/>
+    <use xlink:href="#rhsCmr10-4c" transform="translate(731.785539 0.084203)"/>
+    <use xlink:href="#rhsCmmi10-20" transform="translate(835.721143 49.563891) scale(0.7)"/>
+    <use xlink:href="#rhsCmr10-6e" transform="translate(839.721143 -30.917359) scale(0.7)"/>
+    <use xlink:href="#rhsCmsy10-6e" transform="translate(884.114698 0.084203)"/>
+    <use xlink:href="#rhsCmr10-77" transform="translate(967.415479 0.084203)"/>
+    <use xlink:href="#rhsCmsy10-6e" transform="translate(1006.233839 0.084203)"/>
+    <use xlink:href="#rhsCmsy10-4e" transform="translate(1109.534677 0.084203)"/>
+    <use xlink:href="#rhsCmb10-3d" transform="translate(1157.220281 0.084203)"/>
+    <use xlink:href="#rhsCmr10-44" transform="translate(1234.124578 0.084203)"/>
+    <path d="M 835.721143 21.959203 
+L 835.721143 28.209203 
+L 877.864698 28.209203 
+L 877.864698 21.959203 
+L 835.721143 21.959203 
+z
+"/>
+   </g>
+  </g>
+ </g>
+</svg>
+        </div>
+        <h3>圧力と粘性</h3>
+        <div class="eq">p = a²ρ　　a = Δx / (√3 Δt)<br>μ = ρ₀ν　　Re = U<sub>lid</sub>L / ν</div>
+        <h3>時間刻みと人工音速</h3>
+        <p>両ソルバーとも時間刻みは <strong>Δt = 0.0001 s</strong>（0.1 ms）。10 秒で 100,000 ステップ、20 秒で 200,000 ステップ進む。SSP-RK3 の3段で1ステップ分の時間が進む。</p>
+        <p>explicitRhoFoamRK3 では、人工音速 a が密度の変化に対する圧力の変化を決める。各段で p = a²ρ を評価する。粘性係数 μ は基準密度 ρ₀ を使って一定とする。</p>
+        <p>一辺 L = 0.1 m の一様格子を仮定すると、Δx = L/N。時間刻みを固定した場合、格子幅を半分にすると人工音速も半分になる。</p>
+        <div class="scroll">
+          <table>
+            <thead><tr><th>格子</th><th>Δx [m]</th><th>a [m/s]</th></tr></thead>
+            <tbody>
+              <tr><td>20 × 20</td><td>0.005</td><td>28.868</td></tr>
+              <tr><td>100 × 100</td><td>0.001</td><td>5.774</td></tr>
+            </tbody>
+          </table>
+        </div>
+        <h3>空間離散化と比較対象</h3>
+        <p>Case N は有限体積法と中央差分を使う。面の密度と速度をそれぞれ隣接セルの算術平均で求め、その積から質量流束を作る。</p>
+        <p>比較対象の icoFoam は非圧縮条件 ∇·U = 0 を満たすように PISO 法で圧力と速度を補正する。</p>
+      </div>
+      <div>
+        <h3>1タイムステップの流れ　SSP-RK3</h3>
+        <p>F(Q) は上の保存式から得た時間変化率。E(Q) = Q + Δt F(Q) と書く。各段で E を計算し直す。</p>
+        <div class="step"><b>開始　tⁿ</b>Qⁿ を保存し、3段を通して保持</div>
+        <div class="step"><b>第1段</b>Q¹ = E(Qⁿ)</div>
+        <div class="step"><b>第2段</b>Q² = ¾ Qⁿ + ¼ E(Q¹)</div>
+        <div class="step"><b>第3段</b>Qⁿ⁺¹ = ⅓ Qⁿ + ⅔ E(Q²)</div>
+        <div class="step">tⁿ⁺¹ = tⁿ + Δt　｜　終了時刻まで繰り返す</div>
+        <h3 style="margin-top:20px">各段で行う E(Q) の計算</h3>
+        <ol>
+          <li>U = (ρU)/ρ を求め、壁面条件を適用する。</li>
+          <li>段の入力密度から圧力を求め、面流束と速度の発散を計算する。</li>
+          <li>同じ入力状態で連続の式と運動量式の右辺を評価し、密度と運動量を陽的に進める。</li>
+        </ol>
+      </div>
+    </div>
+    <p class="muted">式と図は Case N の参照実装（grid_N_PISO_40/central.cpp）に基づく。各 OpenFOAM 実行時のソースと設定ファイルは未照合。</p>
+  </section>
+  <section id="time">
+    <h2>計算時間の比較</h2>
+    <p class="note">Re = 100,000 では、explicitRhoFoamRK3 が 18分07.309秒、icoFoam が 55分52.979秒。実行時間は <strong>37分45.670秒（67.57%）短縮</strong>しました。</p>
+    <div class="scroll">
+      <table>
+        <thead>
+          <tr>
+            <th>Re</th><th>格子</th>
+            <th class="red">explicitRhoFoamRK3</th><th class="blue">icoFoam</th>
+            <th>短縮率</th><th>高速化倍率</th>
+          </tr>
+        </thead>
+        <tbody>
+          <tr>
+            <td><a href="#re100">100</a></td><td>20 × 20</td>
+            <td>60.721 s</td><td>76.116 s</td><td>20.23%</td><td><b>1.254 倍</b></td>
+          </tr>
+          <tr><th colspan="6" style="text-align:left;background:#e2f2ef;color:#105e5c">終了時刻 10 s　｜　100,000 ステップ</th></tr>
+          <tr>
+            <td><a href="#re1000">1,000</a></td><td>100 × 100</td>
+            <td>531.482 s</td><td>837.411 s</td><td>36.53%</td><td><b>1.576 倍</b></td>
+          </tr>
+          <tr><th colspan="6" style="text-align:left;background:#e2f2ef;color:#105e5c">終了時刻 20 s　｜　200,000 ステップ</th></tr>
+          <tr>
+            <td><a href="#re1000-20">1,000</a></td><td>100 × 100</td>
+            <td>1,130.043 s</td><td>1,323.527 s</td><td>14.62%</td><td><b>1.171 倍</b></td>
+          </tr>
+          <tr>
+            <td><a href="#re10000">10,000</a></td><td>100 × 100</td>
+            <td>1,086.746 s</td><td>2,729.992 s</td><td>60.19%</td><td><b>2.512 倍</b></td>
+          </tr>
+          <tr>
+            <td><a href="#re100000">100,000</a></td><td>100 × 100</td>
+            <td>1,087.309 s</td><td>3,352.979 s</td><td>67.57%</td><td><b>3.084 倍</b></td>
+          </tr>
+        </tbody>
+      </table>
+    </div>
+    <p class="muted">全ての Re で両ソルバーを同時に実行した。計算資源の競合が経過時間に影響する可能性がある。高速化倍率は icoFoam の real を explicitRhoFoamRK3 の real で割った値。Re = 10 の実行時間は未収録。</p>
+  </section>
+
+  <section id="step-time">
+    <h2>1ステップ当たりの平均実行時間</h2>
+    <p class="muted">100 × 100 格子での経過時間をステップ数で割った値。全条件で同じ目盛りを使い、棒が短いほど高速です。</p>
+    <div class="bars">
+      <strong style="grid-column:1/-1">Re = 1,000　終了時刻 10 s</strong>
+      <b class="red">explicitRhoFoamRK3</b><i aria-hidden="true" class="red" style="width:29.5268%"></i><span>5.315 ms</span>
+      <b class="blue">icoFoam</b><i aria-hidden="true" class="blue" style="width:46.5228%"></i><span>8.374 ms</span>
+    </div>
+    <div class="bars">
+      <strong style="grid-column:1/-1">Re = 1,000　終了時刻 20 s</strong>
+      <b class="red">explicitRhoFoamRK3</b><i aria-hidden="true" class="red" style="width:31.3901%"></i><span>5.650 ms</span>
+      <b class="blue">icoFoam</b><i aria-hidden="true" class="blue" style="width:36.7646%"></i><span>6.618 ms</span>
+    </div>
+    <div class="bars">
+      <strong style="grid-column:1/-1">Re = 10,000　終了時刻 20 s</strong>
+      <b class="red">explicitRhoFoamRK3</b><i aria-hidden="true" class="red" style="width:30.1874%"></i><span>5.434 ms</span>
+      <b class="blue">icoFoam</b><i aria-hidden="true" class="blue" style="width:75.8331%"></i><span>13.650 ms</span>
+    </div>
+    <div class="bars">
+      <strong style="grid-column:1/-1">Re = 100,000　終了時刻 20 s</strong>
+      <b class="red">explicitRhoFoamRK3</b><i aria-hidden="true" class="red" style="width:30.2030%"></i><span>5.437 ms</span>
+      <b class="blue">icoFoam</b><i aria-hidden="true" class="blue" style="width:93.1383%"></i><span>16.765 ms</span>
+    </div>
+  </section>
+
+  <section id="extra">
+    <h2>実行時間の記録</h2>
+    <p>real は開始から終了までの経過時間、user はユーザー空間での CPU 時間、sys はカーネルでの CPU 時間。1ステップ当たりの平均は real をステップ数で割って求めた。</p>
+    <div class="scroll">
+      <table>
+        <thead><tr><th>Re</th><th>終了時刻 [s]</th><th>ソルバー</th><th>real [s]</th><th>user [s]</th><th>sys [s]</th><th>平均 [ms/step]</th></tr></thead>
+        <tbody>
+          <tr><td>100</td><td>10</td><td>explicitRhoFoamRK3</td><td>60.721</td><td>49.100</td><td>6.438</td><td>0.607</td></tr>
+          <tr><td>100</td><td>10</td><td>icoFoam</td><td>76.116</td><td>61.611</td><td>8.475</td><td>0.761</td></tr>
+          <tr><td>1,000</td><td>10</td><td>explicitRhoFoamRK3</td><td>531.482</td><td>427.401</td><td>99.129</td><td>5.315</td></tr>
+          <tr><td>1,000</td><td>10</td><td>icoFoam</td><td>837.411</td><td>819.447</td><td>11.559</td><td>8.374</td></tr>
+          <tr><td>1,000</td><td>20</td><td>explicitRhoFoamRK3</td><td>1,130.043</td><td>900.681</td><td>219.422</td><td>5.650</td></tr>
+          <tr><td>1,000</td><td>20</td><td>icoFoam</td><td>1,323.527</td><td>1,286.106</td><td>24.292</td><td>6.618</td></tr>
+          <tr><td>10,000</td><td>20</td><td>explicitRhoFoamRK3</td><td>1,086.746</td><td>870.326</td><td>207.455</td><td>5.434</td></tr>
+          <tr><td>10,000</td><td>20</td><td>icoFoam</td><td>2,729.992</td><td>2,693.226</td><td>23.390</td><td>13.650</td></tr>
+          <tr><td>100,000</td><td>20</td><td>explicitRhoFoamRK3</td><td>1,087.309</td><td>868.795</td><td>208.190</td><td>5.437</td></tr>
+          <tr><td>100,000</td><td>20</td><td>icoFoam</td><td>3,352.979</td><td>3,316.924</td><td>23.576</td><td>16.765</td></tr>
+        </tbody>
+      </table>
+    </div>
+  </section>
+  <section>
+    <h2>図の読み方</h2>
+    <div class="legend">
+      <b class="red">左・赤線　explicitRhoFoamRK3</b>
+      <b class="blue">右・青線　icoFoam</b>
+    </div>
+    <p>速度場の色は速さ |U|（0〜1 m/s）。中心線速度の実線は x/L = 0.5 の水平速度 u（下・左軸）、破線は y/L = 0.5 の鉛直速度 v（上・右軸）です。図をクリックすると元ファイルを開けます。</p>
+  </section>
+  <section id="re10">
+    <div class="title">
+      <h2>Re = 10</h2>
+      <span class="tag">格子情報なし　 /　 速度分布 t = 10 s</span>
+    </div>
+    <div class="pair">
+      <figure>
+        <div class="line">
+          <h3>速度場の時間発展</h3>
+          <div class="controls">
+            <button type="button" class="toggle" hidden>GIF を隠す</button>
+            <a href="cases10/cavity_animation_10.gif" target="_blank" rel="noopener">GIF を開く ↗</a>
+          </div>
+        </div>
+        <a href="cases10/cavity_animation_10.gif" target="_blank" rel="noopener">
+          <img class="movie" src="cases10/cavity_animation_10.gif" loading="lazy" width="900" height="480"
+               alt="Re 10 の速度場比較、0〜3.4秒">
+        </a>
+        <figcaption>0〜3.4 s　 /　 35 フレーム</figcaption>
+        <p class="note">GIF の最終表示は 3.4 秒です。右の速度分布は 10 秒の結果です。</p>
+      </figure>
+      <figure class="profile">
+        <div class="line">
+          <h3>中心線速度　t = 10 s</h3>
+          <a href="cases10/cavity_profiles.png" target="_blank" rel="noopener">拡大 ↗</a>
+        </div>
+        <a href="cases10/cavity_profiles.png" target="_blank" rel="noopener">
+          <img src="cases10/cavity_profiles.png" loading="lazy" alt="Re 10、10秒の中心線速度">
+        </a>
+      </figure>
+    </div>
+  </section>
+  <section id="re100">
+    <div class="title">
+      <h2>Re = 100</h2>
+      <span class="tag">格子 20 × 20　 /　 速度分布 t = 10 s</span>
+    </div>
+    <div class="pair">
+      <figure>
+        <div class="line">
+          <h3>速度場の時間発展</h3>
+          <div class="controls">
+            <button type="button" class="toggle" hidden>GIF を隠す</button>
+            <a href="cases100/cavity_animation_10.gif" target="_blank" rel="noopener">GIF を開く ↗</a>
+          </div>
+        </div>
+        <a href="cases100/cavity_animation_10.gif" target="_blank" rel="noopener">
+          <img class="movie" src="cases100/cavity_animation_10.gif" loading="lazy" width="900" height="480"
+               alt="Re 100 の速度場比較、0〜10秒">
+        </a>
+        <figcaption>0〜10 s　 /　 101 フレーム</figcaption>
+      </figure>
+      <figure class="profile">
+        <div class="line">
+          <h3>中心線速度　t = 10 s</h3>
+          <a href="cases100/cavity_profiles_10.png" target="_blank" rel="noopener">拡大 ↗</a>
+        </div>
+        <a href="cases100/cavity_profiles_10.png" target="_blank" rel="noopener">
+          <img src="cases100/cavity_profiles_10.png" loading="lazy" alt="Re 100、10秒の中心線速度">
+        </a>
+      </figure>
+    </div>
+  </section>
+  <section id="re1000">
+    <div class="title">
+      <h2>Re = 1,000</h2>
+      <span class="tag">格子 100 × 100　 /　 速度分布 t = 10、20 s</span>
+    </div>
+    <div class="pair">
+      <figure>
+        <div class="line">
+          <h3>速度場の時間発展</h3>
+          <div class="controls">
+            <button type="button" class="toggle" hidden>GIF を隠す</button>
+            <a href="cases1000/cavity_animation_10.gif" target="_blank" rel="noopener">GIF を開く ↗</a>
+          </div>
+        </div>
+        <a href="cases1000/cavity_animation_10.gif" target="_blank" rel="noopener">
+          <img class="movie" src="cases1000/cavity_animation_10.gif" loading="lazy" width="900" height="480"
+               alt="Re 1,000 の速度場比較、0〜10秒">
+        </a>
+        <figcaption>0〜10 s　 /　 101 フレーム</figcaption>
+      </figure>
+      <figure class="profile">
+        <div class="line">
+          <h3>中心線速度　t = 10 s</h3>
+          <a href="cases1000/cavity_profiles_10.png" target="_blank" rel="noopener">拡大 ↗</a>
+        </div>
+        <a href="cases1000/cavity_profiles_10.png" target="_blank" rel="noopener">
+          <img src="cases1000/cavity_profiles_10.png" loading="lazy" alt="Re 1,000、10秒の中心線速度">
+        </a>
+      </figure>
+    </div>
+  <div class="pair" id="re1000-20" style="scroll-margin-top:85px;margin-top:28px">
+      <figure>
+        <div class="line">
+          <h3>速度場の時間発展　20 s まで</h3>
+          <div class="controls">
+            <button type="button" class="toggle" hidden>GIF を隠す</button>
+            <a href="cases1000/cavity_animation_20.gif" target="_blank" rel="noopener">GIF を開く ↗</a>
+          </div>
+        </div>
+        <a href="cases1000/cavity_animation_20.gif" target="_blank" rel="noopener">
+          <img class="movie" src="cases1000/cavity_animation_20.gif" loading="lazy" width="900" height="480"
+               alt="Re 1,000 の速度場比較、0〜20秒">
+        </a>
+        <figcaption>0〜20 s　 /　 201 フレーム</figcaption>
+      </figure>
+      <figure class="profile">
+        <div class="line">
+          <h3>中心線速度　t = 20 s</h3>
+          <a href="cases1000/cavity_profiles_20.png" target="_blank" rel="noopener">拡大 ↗</a>
+        </div>
+        <a href="cases1000/cavity_profiles_20.png" target="_blank" rel="noopener">
+          <img src="cases1000/cavity_profiles_20.png" loading="lazy" alt="Re 1,000、20秒の中心線速度">
+        </a>
+      </figure>
+    </div>
+  
+    <figure style="max-width:700px;margin:24px auto">
+      <h3>中心線速度の時間発展　0〜20 s</h3>
+      <a href="cases1000/shuriken_Re1000.gif" target="_blank" rel="noopener">
+        <img class="movie" style="width:100%;height:auto" src="cases1000/shuriken_Re1000.gif" loading="lazy" alt="Re = 1,000 手裏剣プロファイル">
+      </a>
+      <figcaption>赤は explicitRhoFoamRK3、青は icoFoam。実線は u、破線は v。全201フレーム。</figcaption>
+    </figure>
+  </section>
+  <section id="re10000">
+    <div class="title">
+      <h2>Re = 10,000</h2>
+      <span class="tag">格子 100 × 100　 /　 速度分布 t = 20 s</span>
+    </div>
+    <div class="pair">
+      <figure>
+        <div class="line">
+          <h3>速度場の時間発展</h3>
+          <div class="controls">
+            <button type="button" class="toggle" hidden>GIF を隠す</button>
+            <a href="cases10000/cavity_animation_20.gif" target="_blank" rel="noopener">GIF を開く ↗</a>
+          </div>
+        </div>
+        <a href="cases10000/cavity_animation_20.gif" target="_blank" rel="noopener">
+          <img class="movie" src="cases10000/cavity_animation_20.gif" loading="lazy" width="900" height="480"
+               alt="Re 10,000 の速度場比較、0〜20秒">
+        </a>
+        <figcaption>0〜20 s　 /　 201 フレーム</figcaption>
+      </figure>
+      <figure class="profile">
+        <div class="line">
+          <h3>中心線速度　t = 20 s</h3>
+          <a href="cases10000/cavity_profiles_20.png" target="_blank" rel="noopener">拡大 ↗</a>
+        </div>
+        <a href="cases10000/cavity_profiles_20.png" target="_blank" rel="noopener">
+          <img src="cases10000/cavity_profiles_20.png" loading="lazy" alt="Re 10,000、20秒の中心線速度">
+        </a>
+      </figure>
+    </div>
+  
+    <figure style="max-width:700px;margin:24px auto">
+      <h3>中心線速度の時間発展　0〜20 s</h3>
+      <a href="cases10000/shuriken_Re10000.gif" target="_blank" rel="noopener">
+        <img class="movie" style="width:100%;height:auto" src="cases10000/shuriken_Re10000.gif" loading="lazy" alt="Re = 10,000 手裏剣プロファイル">
+      </a>
+      <figcaption>赤は explicitRhoFoamRK3、青は icoFoam。実線は u、破線は v。全201フレーム。</figcaption>
+    </figure>
+  </section>
+  <section id="re100000">
+    <div class="title">
+      <h2>Re = 100,000</h2>
+      <span class="tag">格子 100 × 100　 /　 終了時刻 20 s</span>
+    </div>
+    <p>Δt = 0.0001 s　 /　 200,000 ステップ　 /　 高速化倍率 <b>3.084 倍</b></p>
+    <div class="pair" style="margin:20px 0">
+      <figure>
+        <div class="line">
+          <h3>速度場の時間発展</h3>
+          <div class="controls">
+            <button type="button" class="toggle" hidden>GIF を隠す</button>
+            <a href="cases100000/cavity_animation_20.gif" target="_blank" rel="noopener">GIF を開く ↗</a>
+          </div>
+        </div>
+        <a href="cases100000/cavity_animation_20.gif" target="_blank" rel="noopener">
+          <img class="movie" src="cases100000/cavity_animation_20.gif" loading="lazy" width="900" height="480"
+               alt="Re 100,000 の速度場比較、0〜20秒">
+        </a>
+        <figcaption>0〜20 s　 /　 201 フレーム</figcaption>
+      </figure>
+      <figure class="profile">
+        <div class="line">
+          <h3>中心線速度　t = 20 s</h3>
+          <a href="cases100000/cavity_profiles_20.png" target="_blank" rel="noopener">拡大 ↗</a>
+        </div>
+        <a href="cases100000/cavity_profiles_20.png" target="_blank" rel="noopener">
+          <img src="cases100000/cavity_profiles_20.png" loading="lazy" alt="Re 100,000、20秒の中心線速度">
+        </a>
+      </figure>
+    </div>
+  </section>
+</main>
+<script>
+  document.querySelectorAll('.toggle').forEach(button => {
+    const image = button.closest('figure').querySelector('.movie');
+    button.hidden = false;
+    button.addEventListener('click', () => {
+      image.parentElement.hidden = !image.parentElement.hidden;
+      button.textContent = image.parentElement.hidden ? 'GIF を表示' : 'GIF を隠す';
+    });
+  });
+</script>
+</body>
+</html>
